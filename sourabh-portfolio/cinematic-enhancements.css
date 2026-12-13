@@ -159,3 +159,22 @@
   .identity-card {transition:none!important;}
   .hf-intro-scene {display:none!important;}
 }
+
+/* Intro playback recovery and replay affordance. */
+.hf-manual-start[hidden] {display:none!important;}
+.hf-manual-start {
+  position:absolute;z-index:8;top:50%;left:50%;transform:translate(-50%,-50%);
+  font:600 14px 'Space Grotesk',sans-serif;
+  color:#f5f6ff;background:rgba(20,26,51,.92);
+  border:1px solid rgba(132,151,254,.7);border-radius:999px;
+  padding:15px 25px;box-shadow:0 0 35px #4757df44;
+  cursor:pointer;
+}
+.hero-replay-intro {
+  display:inline-flex;align-items:center;gap:8px;
+  color:#b4bcda;background:none;border:none;
+  padding:0 0 16px;font:12px 'Space Mono',monospace;
+  letter-spacing:.02em;cursor:pointer;
+}
+.hero-replay-intro:hover,.hero-replay-intro:focus-visible {color:#9fbcff;text-decoration:underline;}
+@media (prefers-reduced-motion: reduce) { .hero-replay-intro {display:none;} }
