@@ -212,7 +212,7 @@
   // returning visitors aren't forced to sit through it (and re-locked out
   // of scrolling) every time.
   let introAlreadyPlayed = false;
-  try { introAlreadyPlayed = sessionStorage.getItem("introPlayed") === "1"; } catch (_) {}
+  try { introAlreadyPlayed = sessionStorage.getItem("introPlayedHiggsfieldV2") === "1"; } catch (_) {}
 
   if (intro && introAlreadyPlayed) {
     intro.classList.add("hidden");
@@ -220,7 +220,7 @@
     document.body.style.overflow = "";
   } else if (intro && !prefersReduced && document.getElementById("higgsfieldIntroVideo")) {
     const video = document.getElementById("higgsfieldIntroVideo");
-    try { sessionStorage.setItem("introPlayed", "1"); } catch (_) {}
+    try { sessionStorage.setItem("introPlayedHiggsfieldV2", "1"); } catch (_) {}
     document.body.style.overflow = "hidden";
     const finish = () => {
       if (intro.classList.contains("hidden")) return;
@@ -229,16 +229,32 @@
     };
     if (introSkip) introSkip.addEventListener("click", () => { video.pause(); closeIntro(); });
     if (introEnter) introEnter.addEventListener("click", () => { video.pause(); closeIntro(); });
+    const manualStart = document.getElementById("hfManualStart");
     video.addEventListener("ended", finish, { once: true });
-    video.addEventListener("error", () => { video.pause(); closeIntro(); }, { once: true });
+    video.addEventListener("error", () => {
+      if (manualStart) manualStart.hidden = true;
+      video.pause();
+      closeIntro();
+    }, { once: true });
     intro.classList.add("hf-video-active");
-    const promise = video.play();
-    if (promise && typeof promise.catch === "function") promise.catch(() => closeIntro());
+    const playVideo = () => {
+      if (manualStart) manualStart.hidden = true;
+      const promise = video.play();
+      if (promise && typeof promise.catch === "function") {
+        promise.catch(() => {
+          // Autoplay can be blocked on mobile / data-saving browser modes.
+          // Keep the visible intro overlay and offer a user-gesture play button.
+          if (manualStart && !intro.classList.contains("hidden")) manualStart.hidden = false;
+        });
+      }
+    };
+    if (manualStart) manualStart.addEventListener("click", playVideo);
+    playVideo();
     // Network stalls must never trap visitors in an unskippable overlay.
     window.setTimeout(() => { if (!intro.classList.contains("hidden")) finish(); }, 14500);
   } else if (intro) {
     {
-      try { sessionStorage.setItem("introPlayed", "1"); } catch (_) {}
+      try { sessionStorage.setItem("introPlayedHiggsfieldV2", "1"); } catch (_) {}
       document.body.style.overflow = "hidden";
 
       if (introSkip)  introSkip.addEventListener("click", closeIntro);
@@ -327,6 +343,13 @@
       }
     }
   }
+  const replayIntro = document.getElementById("replayCinematicIntro");
+  if (replayIntro) replayIntro.addEventListener("click", () => {
+    try { sessionStorage.removeItem("introPlayedHiggsfieldV2"); } catch (_) {}
+    // A full reload resets previous intro GSAP states and lets the video start at 0.
+    window.location.reload();
+  });
+
   /* ─────────────────────────────────────────────
      NAV
   ───────────────────────────────────────────── */
