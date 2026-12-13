@@ -218,6 +218,24 @@
     intro.classList.add("hidden");
     intro.style.display = "none";
     document.body.style.overflow = "";
+  } else if (intro && !prefersReduced && document.getElementById("higgsfieldIntroVideo")) {
+    const video = document.getElementById("higgsfieldIntroVideo");
+    try { sessionStorage.setItem("introPlayed", "1"); } catch (_) {}
+    document.body.style.overflow = "hidden";
+    const finish = () => {
+      if (intro.classList.contains("hidden")) return;
+      intro.classList.add("hf-revealing");
+      window.setTimeout(closeIntro, 950);
+    };
+    if (introSkip) introSkip.addEventListener("click", () => { video.pause(); closeIntro(); });
+    if (introEnter) introEnter.addEventListener("click", () => { video.pause(); closeIntro(); });
+    video.addEventListener("ended", finish, { once: true });
+    video.addEventListener("error", () => { video.pause(); closeIntro(); }, { once: true });
+    intro.classList.add("hf-video-active");
+    const promise = video.play();
+    if (promise && typeof promise.catch === "function") promise.catch(() => closeIntro());
+    // Network stalls must never trap visitors in an unskippable overlay.
+    window.setTimeout(() => { if (!intro.classList.contains("hidden")) finish(); }, 14500);
   } else if (intro) {
     {
       try { sessionStorage.setItem("introPlayed", "1"); } catch (_) {}
