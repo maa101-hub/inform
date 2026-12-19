@@ -1126,7 +1126,8 @@
       const cx = cr.left - gr.left + cr.width / 2;
       const cy = cr.top - gr.top + cr.height / 2;
 
-      // clear
+      // clear (and stop tweens on the old dots so they don't animate detached nodes)
+      if (window.gsap) gsap.killTweensOf(svg.querySelectorAll(".skills-net-dot"));
       while (svg.firstChild) svg.removeChild(svg.firstChild);
 
       groups.forEach((g, i) => {
@@ -1143,6 +1144,7 @@
         // traveling pulse dot from the category toward the core
         const dot = document.createElementNS(SVGNS, "circle");
         dot.setAttribute("r", "2.4");
+        dot.setAttribute("cx", gx); dot.setAttribute("cy", gy);
         dot.setAttribute("class", "skills-net-dot");
         svg.appendChild(dot);
         if (window.gsap) {
