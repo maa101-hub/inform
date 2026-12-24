@@ -1,6 +1,6 @@
 /* =========================================================
    SOURABH RAMTEKE — PORTFOLIO
-   Cinematic intro (plays on every load) + site interactions
+   Site interactions + hero
 ========================================================= */
 
 (function () {
@@ -9,8 +9,9 @@
   const prefersReduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   const isTouchDevice  = window.matchMedia("(hover: none)").matches;
 
-  if (prefersReduced) document.body.classList.add("no-cine");
 
+
+  if (prefersReduced) document.body.classList.add("no-cine");
 
   if (window.gsap && window.ScrollTrigger) gsap.registerPlugin(ScrollTrigger);
 
@@ -199,6 +200,8 @@
     if (introTl) introTl.kill();
     intro.classList.add("hidden");
     document.body.style.overflow = "";
+    window.__introPending = false;
+    document.dispatchEvent(new Event("introdone"));
     setTimeout(() => {
       intro.style.display = "none";
       if (window.ScrollTrigger) ScrollTrigger.refresh();
@@ -213,6 +216,7 @@
   // of scrolling) every time.
   let introAlreadyPlayed = false;
   try { introAlreadyPlayed = sessionStorage.getItem("introPlayed") === "1"; } catch (_) {}
+  if (/[?&]nointro/.test(location.search)) introAlreadyPlayed = true;
 
   if (intro && introAlreadyPlayed) {
     intro.classList.add("hidden");
@@ -221,6 +225,7 @@
   } else if (intro) {
     {
       try { sessionStorage.setItem("introPlayed", "1"); } catch (_) {}
+      window.__introPending = true;
       document.body.style.overflow = "hidden";
 
       if (introSkip)  introSkip.addEventListener("click", closeIntro);
@@ -504,115 +509,95 @@
     counters.forEach((c) => obs.observe(c));
   }
 
-  /* ─────────────────────────────────────────────
-     HERO REVEAL (static section, plays on load/scroll)
-  ───────────────────────────────────────────── */
-  (function heroReveal() {
-    // Split .hero-name and .hero-tagline into per-word spans:
-    //   <span class="hero-word"><span>Word</span></span>
-    // Text nodes are wrapped in place; existing element children (the
-    // gradient <span class="grad">) are preserved and their text is wrapped
-    // too, so the gradient keeps rendering on those words.
-    function splitWords(root) {
-      if (!root) return [];
-      const words = [];
-      const wrapTextNode = (node) => {
-        const parts = node.textContent.split(/(\s+)/); // keep whitespace tokens
-        const frag = document.createDocumentFragment();
-        parts.forEach((part) => {
-          if (part === "" ) return;
-          if (/^\s+$/.test(part)) { frag.appendChild(document.createTextNode(part)); return; }
-          const outer = document.createElement("span");
-          outer.className = "hero-word";
-          const inner = document.createElement("span");
-          inner.textContent = part;
-          outer.appendChild(inner);
-          frag.appendChild(outer);
-          words.push(inner);
+  /* ═════════════════════════════════════════════
+     HERO — entrance, photo-card tilt and chip parallax
+     Waits for the intro (if one is playing) before it starts.
+  ═════════════════════════════════════════════ */
+  (function hero() {
+    const heroEl = document.getElementById("hero");
+    const stage  = document.getElementById("hvStage");
+    if (!heroEl || !window.gsap || prefersReduced) return;
+
+    const waitIntro = !!window.__introPending;
+    const tl = gsap.timeline({ paused: waitIntro, delay: 0.1, defaults: { ease: "power4.out" } });
+    if (waitIntro) document.addEventListener("introdone", () => tl.play(), { once: true });
+
+    tl.from(".hero-status", { y: -12, opacity: 0, duration: 0.7 })
+      .from(".hn-line > span", { yPercent: 115, duration: 1.1, stagger: 0.12 }, 0.05)
+      .from(".hero-role", { y: 18, opacity: 0, duration: 0.8 }, 0.65)
+      .from(".hero-sub", { y: 18, opacity: 0, duration: 0.8 }, 0.8)
+      .from(".hero-actions .btn", { y: 16, opacity: 0, duration: 0.7, stagger: 0.08, clearProps: "transform,opacity" }, 0.95)
+      .from(".hero-foot > *", { y: 12, opacity: 0, duration: 0.7, stagger: 0.1, clearProps: "transform,opacity" }, 1.15);
+
+    if (stage) {
+      tl.from(".hv-back",  { opacity: 0, x: 70, y: 40, rotate: 12, duration: 1.3 }, 0.2)
+        .from(".hv-front", { opacity: 0, x: -50, y: 90, rotate: -10, duration: 1.3 }, 0.38)
+        .from(".hv-chip",  { opacity: 0, scale: 0.4, duration: 0.8, stagger: 0.1, ease: "back.out(2.2)" }, 1.1);
+
+      // mouse parallax starts once the entrance is done so the tweens never fight
+      tl.call(() => {
+        if (isTouchDevice) return;
+        const rx = gsap.quickTo(stage, "rotationX", { duration: 0.9, ease: "power3.out" });
+        const ry = gsap.quickTo(stage, "rotationY", { duration: 0.9, ease: "power3.out" });
+        const items = Array.from(stage.querySelectorAll("[data-depth]")).map((el) => ({
+          d: parseFloat(el.dataset.depth) || 1,
+          x: gsap.quickTo(el, "x", { duration: 1, ease: "power3.out" }),
+          y: gsap.quickTo(el, "y", { duration: 1, ease: "power3.out" }),
+        }));
+        heroEl.addEventListener("mousemove", (e) => {
+          const r = heroEl.getBoundingClientRect();
+          const nx = (e.clientX - r.left) / r.width - 0.5;
+          const ny = (e.clientY - r.top) / r.height - 0.5;
+          ry(nx * 14); rx(-ny * 10);
+          items.forEach((it) => { it.x(nx * -22 * it.d); it.y(ny * -16 * it.d); });
+        }, { passive: true });
+        heroEl.addEventListener("mouseleave", () => {
+          rx(0); ry(0);
+          items.forEach((it) => { it.x(0); it.y(0); });
         });
-        node.parentNode.replaceChild(frag, node);
-      };
-      Array.from(root.childNodes).forEach((child) => {
-        if (child.nodeType === Node.TEXT_NODE) {
-          wrapTextNode(child);
-        } else if (child.nodeType === Node.ELEMENT_NODE) {
-          // wrap text inside gradient spans etc., keeping the element (and its
-          // class, e.g. .grad) as the container so styling is retained
-          Array.from(child.childNodes).forEach((tn) => {
-            if (tn.nodeType === Node.TEXT_NODE) wrapTextNode.call(null, tn);
-          });
-        }
-      });
-      return words;
+      }, null, ">");
     }
 
-    const nameWords = splitWords(document.querySelector(".hero-name"));
-    const tagWords  = splitWords(document.querySelector(".hero-tagline"));
-
-    // reduced motion / no GSAP: leave everything visible and static
-    if (!window.gsap || prefersReduced) return;
-
-    const heroTl = gsap.timeline();
-    heroTl
-      .from(".hero-media", { opacity: 0, scale: 1.045, duration: 1.4, ease: "power3.out" })
-      .from(".hero-eyebrow", { y: -14, opacity: 0, duration: 0.7, ease: "power3.out" }, 0.35)
-      .from(".hero-kicker", { y: 12, opacity: 0, duration: 0.55, ease: "power3.out" }, 0.5)
-      // word-by-word headline: inner spans rise out of their clipping word box
-      .from(nameWords, { yPercent: 118, opacity: 0, duration: 0.9, stagger: 0.09, ease: "power4.out" }, 0.6)
-      .from(tagWords,  { yPercent: 112, opacity: 0, duration: 0.7, stagger: 0.05, ease: "power4.out" }, 0.98)
-      // subtitle: subtle fade-up
-      .from(".hero-sub", { y: 18, opacity: 0, duration: 0.8, ease: "power3.out" }, 1.3)
-      // CTAs: gentle scale-in
-      .from(".hero-actions .btn", { scale: 0.85, opacity: 0, duration: 0.6, stagger: 0.1, ease: "back.out(1.5)" }, 1.45)
-      .from(".hero-social a", { y: 14, opacity: 0, duration: 0.55, stagger: 0.08, ease: "power3.out" }, 1.6)
-      // clear transforms so words sit naturally afterward
-      .set(nameWords.concat(tagWords), { clearProps: "transform" });
+    if (window.ScrollTrigger) {
+      gsap.to(".hero-inner", {
+        y: -50, opacity: 0.2, ease: "none", immediateRender: false,
+        scrollTrigger: { trigger: heroEl, start: "top top", end: "bottom top", scrub: true },
+      });
+    }
   })();
 
-  /* ═════════════════════════════════════════════
-     HERO PHOTO — subtle life on the baked-in artwork
-     (tech cards are part of the image now, so no orbit engine)
-  ═════════════════════════════════════════════ */
-  (function heroPhoto() {
-    if (!window.gsap) return;
-    const media = document.getElementById("heroMedia");
-    const hero  = document.getElementById("hero");
-    if (!media || !hero) return;
-
-    // very slow breathing so the whole scene feels alive, not static
-    if (!prefersReduced) {
-      gsap.to(media, {
-        yPercent: 0.9, scale: 1.012,
-        duration: 7, ease: "sine.inOut",
-        repeat: -1, yoyo: true,
+  /* ─────────────────────────────────────────────
+     LIGHTBOX — opens [data-lightbox] links (certificates)
+  ───────────────────────────────────────────── */
+  (function lightbox() {
+    const links = document.querySelectorAll("[data-lightbox]");
+    if (!links.length) return;
+    const box = document.createElement("div");
+    box.className = "lightbox";
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-label", "Certificate preview");
+    box.innerHTML = '<button class="lightbox-x" type="button" aria-label="Close">&times;</button><img alt="" />';
+    document.body.appendChild(box);
+    const img = box.querySelector("img");
+    const close = () => { box.classList.remove("open"); };
+    links.forEach((a) => {
+      const thumb = a.querySelector("img");
+      if (thumb) {
+        const miss = () => a.classList.add("no-img");
+        thumb.addEventListener("error", miss);
+        if (thumb.complete && thumb.naturalWidth === 0) miss();
+      }
+      a.addEventListener("click", (e) => {
+        if (thumb && !thumb.complete) return;
+        if (thumb && thumb.naturalWidth === 0) return;   // file missing: let the link do nothing special
+        e.preventDefault();
+        img.src = a.getAttribute("href");
+        img.alt = thumb ? thumb.alt : "";
+        box.classList.add("open");
       });
-    }
-
-    // subtle mouse parallax on the photo (5-8px), disabled on touch / reduced motion
-    if (!isTouchDevice && !prefersReduced) {
-      const mX = gsap.quickTo(media, "x", { duration: 1.1, ease: "power3.out" });
-      const mY = gsap.quickTo(media, "y", { duration: 1.1, ease: "power3.out" });
-      window.addEventListener("mousemove", (e) => {
-        const r = hero.getBoundingClientRect();
-        if (e.clientY < r.top || e.clientY > r.bottom) return;
-        const nx = (e.clientX / window.innerWidth) * 2 - 1;
-        const ny = (e.clientY / r.height) * 2 - 1;
-        mX(nx * -7);
-        mY(ny * -5);
-      }, { passive: true });
-    }
-
-    // scroll away — photo eases down and out, copy lifts, next section takes over
-    if (window.ScrollTrigger && !prefersReduced) {
-      gsap.to(media, {
-        scale: 0.94, ease: "none", immediateRender: false,
-        scrollTrigger: { trigger: "#hero", start: "top top", end: "bottom top", scrub: true },
-      });
-      gsap.to(".hero-inner", {
-        y: -50, opacity: 0.25, ease: "none", immediateRender: false,
-        scrollTrigger: { trigger: "#hero", start: "top top", end: "bottom top", scrub: true },
-      });
-    }
+    });
+    box.addEventListener("click", (e) => { if (e.target !== img) close(); });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") close(); });
   })();
 
   /* ═════════════════════════════════════════════
@@ -749,11 +734,85 @@
     };
     const cards = gsap.utils.toArray(".ws-card", els.strip);
 
+    /* ---- v2 extras: per-project accent, 3D tilt, spotlight, sweep, autoplay ---- */
+    const ACCENTS = ["59,130,246", "139,92,246", "6,182,212", "16,185,129", "245,158,11", "236,72,153"];
+    const workEl  = document.getElementById("work");
+    const stageEl = document.getElementById("workStage");
+    const bodyEl  = document.getElementById("wsBrowserBody");
+    const browser = els.screen && els.screen.querySelector(".ws-browser");
+
+    if (workEl) workEl.style.setProperty("--ac", ACCENTS[0]);
+    els.info.dataset.num = "01";
+
+    // light that follows the cursor across the whole stage
+    if (stageEl && !isTouchDevice) {
+      stageEl.addEventListener("mousemove", (e) => {
+        const r = stageEl.getBoundingClientRect();
+        stageEl.style.setProperty("--mx", (e.clientX - r.left) + "px");
+        stageEl.style.setProperty("--my", (e.clientY - r.top) + "px");
+      }, { passive: true });
+    }
+
+    // screenshot tilts toward the cursor, with a moving glare
+    if (browser && !isTouchDevice && !prefersReduced) {
+      const glare = document.createElement("span");
+      glare.className = "ws-glare";
+      browser.appendChild(glare);
+      const rx = gsap.quickTo(browser, "rotationX", { duration: 0.6, ease: "power3.out" });
+      const ry = gsap.quickTo(browser, "rotationY", { duration: 0.6, ease: "power3.out" });
+      els.screen.addEventListener("mousemove", (e) => {
+        const r = els.screen.getBoundingClientRect();
+        const nx = (e.clientX - r.left) / r.width - 0.5;
+        const ny = (e.clientY - r.top) / r.height - 0.5;
+        ry(nx * 9); rx(-ny * 7);
+        glare.style.setProperty("--gx", (nx + 0.5) * 100 + "%");
+        glare.style.setProperty("--gy", (ny + 0.5) * 100 + "%");
+      }, { passive: true });
+      els.screen.addEventListener("mouseleave", () => { rx(0); ry(0); });
+    }
+
+    // colored light bar that sweeps over the screenshot when the project changes
+    const sweepEl = document.createElement("span");
+    sweepEl.className = "ws-sweep";
+    if (bodyEl) bodyEl.appendChild(sweepEl);
+    function sweep() {
+      if (prefersReduced) return;
+      gsap.fromTo(sweepEl, { xPercent: -130, opacity: 1 }, { xPercent: 520, opacity: 0, duration: 0.95, ease: "power2.inOut" });
+    }
+
+    // gentle autoplay while the section is on screen; any interaction stops it for good
+    const AUTO_MS = 7000;
+    let autoTimer = null, autoOn = !prefersReduced, inView = false;
+    els.strip.style.setProperty("--dur", AUTO_MS + "ms");
+    function stopAuto(forever) {
+      clearInterval(autoTimer); autoTimer = null;
+      if (forever) { autoOn = false; els.strip.classList.remove("is-timing"); }
+    }
+    function startAuto() {
+      if (!autoOn || autoTimer || !inView) return;
+      els.strip.classList.add("is-timing");
+      const a = cards[current];
+      if (a) { a.classList.remove("active"); void a.offsetWidth; a.classList.add("active"); } // restart the bar
+      autoTimer = setInterval(() => go(current + 1), AUTO_MS);
+    }
+    if (stageEl && "IntersectionObserver" in window) {
+      new IntersectionObserver((en) => {
+        inView = en[0].isIntersecting;
+        if (inView) startAuto(); else stopAuto(false);
+      }, { threshold: 0.45 }).observe(stageEl);
+    }
+    if (stageEl) {
+      stageEl.addEventListener("pointerenter", () => stopAuto(true));
+      stageEl.addEventListener("touchstart", () => stopAuto(true), { passive: true });
+    }
+
     let current = 0;
     let animating = false;
 
     function render(i, { instant = false } = {}) {
       const p = PROJECTS[i];
+      if (workEl) workEl.style.setProperty("--ac", ACCENTS[i % ACCENTS.length]);
+      els.info.dataset.num = String(i + 1).padStart(2, "0");
 
       // active card + strip sync
       cards.forEach((c, ci) => {
@@ -815,6 +874,10 @@
             }
           );
         }
+        if (!prefersReduced) {
+          gsap.from(els.info.children, { y: 16, opacity: 0, duration: 0.55, stagger: 0.055, ease: "power3.out", clearProps: "transform,opacity" });
+          sweep();
+        }
         gsap.fromTo([els.info, els.screen],
           { opacity: 0, y: prefersReduced ? 0 : 12 },
           {
@@ -848,10 +911,10 @@
     }
 
     cards.forEach((c) => {
-      c.addEventListener("click", () => go(parseInt(c.dataset.idx, 10)));
+      c.addEventListener("click", () => { stopAuto(true); go(parseInt(c.dataset.idx, 10)); });
     });
-    if (els.prev) els.prev.addEventListener("click", () => go(current - 1));
-    if (els.next) els.next.addEventListener("click", () => go(current + 1));
+    if (els.prev) els.prev.addEventListener("click", () => { stopAuto(true); go(current - 1); });
+    if (els.next) els.next.addEventListener("click", () => { stopAuto(true); go(current + 1); });
 
     // keyboard arrows when the stage is in view
     document.addEventListener("keydown", (e) => {
@@ -860,8 +923,8 @@
       const r = stage.getBoundingClientRect();
       const inView = r.top < window.innerHeight * 0.8 && r.bottom > 0;
       if (!inView) return;
-      if (e.key === "ArrowRight") go(current + 1);
-      if (e.key === "ArrowLeft") go(current - 1);
+      if (e.key === "ArrowRight") { stopAuto(true); go(current + 1); }
+      if (e.key === "ArrowLeft") { stopAuto(true); go(current - 1); }
     });
 
     // entrance on scroll
